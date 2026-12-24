@@ -107,16 +107,26 @@ DAMAGE_OPS = {
 }
 
 
-def make_damage(clean: np.ndarray, rng: np.random.Generator,
-                ops: tuple[str, ...] = ("scratches", "blobs", "rectangles"),
-                noise: bool = True, max_mask_fraction: float = 0.45):
-    """Apply a random subset of damage ops. Returns (damaged, mask).
+def make_damage_with_info(clean: np.ndarray, rng: np.random.Generator,
+                          ops: tuple[str, ...] = ("scratches", "blobs", "rectangles"),
+                          noise: bool = True,
+                          max_mask_fraction: float = 0.45):
+    """Apply damage and also return which ops were actually applied.
 
-    Retries with fewer ops if the mask would cover too much of the image:
-    reconstructing >45% of a photo from context alone is a different,
-    much harder problem than the one this experiment targets.
+    Returns ``(damaged, mask, info)`` where ``info`` is a small dict with
+    ``damage_ops`` (list of op names, in application order) and ``noise``
+    (bool). ``make_damage`` below is the original two-value API and is
+    kept unchanged for existing callers.
     """
+    if not ops:
+        raise ValueError("ops must contain at least one damage operation")
+    unknown = [op for op in ops if op not in DAMAGE_OPS]
+    if unknown:
+        raise ValueError(f"unknown damage ops: {unknown}; "
+                         f"valid ops are {sorted(DAMAGE_OPS)}")
     clean = _clip01(clean)
+    chosen: list[str] = []
+    img, mask = clean.copy(), np.zeros(clean.shape[:2], dtype=np.float32)
     for _ in range(10):
         img = clean.copy()
         mask = np.zeros(clean.shape[:2], dtype=np.float32)
@@ -127,7 +137,23 @@ def make_damage(clean: np.ndarray, rng: np.random.Generator,
             break
     if noise:
         img, mask = add_light_noise(img, mask, rng)
-    return _clip01(img), mask.astype(np.float32)
+    info = {"damage_ops": list(chosen), "noise": bool(noise)}
+    return _clip01(img), mask.astype(np.float32), info
+
+
+def make_damage(clean: np.ndarray, rng: np.random.Generator,
+                ops: tuple[str, ...] = ("scratches", "blobs", "rectangles"),
+                noise: bool = True, max_mask_fraction: float = 0.45):
+    """Apply a random subset of damage ops. Returns (damaged, mask).
+
+    Retries with fewer ops if the mask would cover too much of the image:
+    reconstructing >45% of a photo from context alone is a different,
+    much harder problem than the one this experiment targets.
+    """
+    damaged, mask, _ = make_damage_with_info(
+        clean, rng, ops=ops, noise=noise,
+        max_mask_fraction=max_mask_fraction)
+    return damaged, mask
 
 
 def synthetic_clean_image(size: int, rng: np.random.Generator) -> np.ndarray:

@@ -327,6 +327,60 @@ Consecuencia práctica: necesitás **más de 8 fotos** sí o sí, y en la práct
 cientos. Con 20 fotos, la validación serían 8 y el entrenamiento 12: la red
 memorizaría en vez de aprender.
 
+### Crear el dataset en disco, con mapas de deterioro
+
+Hasta acá el daño se generaba al vuelo durante el entrenamiento. A veces
+conviene materializarlo: para inspeccionar ejemplos, compartir el dataset,
+entrenar una futura cabeza de segmentación que prediga la máscara, o fijar
+un examen train/val/test que no cambie entre corridas. Para eso está
+`make_dataset.py`, que no necesita PyTorch:
+
+```bash
+# Desde tus fotos limpias: 4 variantes dañadas por foto,
+# incluyendo decoloración local
+python make_dataset.py --input data/clean --out data/restoration \
+  --variants-per-image 4 --size 128 --seed 42 \
+  --damage scratches,blobs,rectangles,discoloration
+
+# Sin fotos todavía: dataset demo con escenas sintéticas
+python make_dataset.py --out data/demo --synthetic-images 20
+```
+
+Si `--input` se omite o la carpeta no tiene imágenes, entra solo en modo
+sintético demo. La estructura que escribe es:
+
+```text
+data/restoration/
+├── train/clean/    train/damaged/    train/mask/
+├── val/clean/      val/damaged/      val/mask/
+├── test/clean/     test/damaged/     test/mask/
+├── metadata.csv
+└── metadata.jsonl
+```
+
+Tres decisiones importantes:
+
+- **El split es por foto origen, no por variante.** Todas las variantes
+  dañadas de una misma foto caen en el mismo split. Si una variante fuera a
+  train y otra a test, la red ya habría visto esa foto y el examen estaría
+  filtrado. Los ratios se cambian con `--train-ratio`, `--val-ratio` y
+  `--test-ratio` (defecto 0,8 / 0,1 / 0,1).
+- **La máscara es el mapa del deterioro**: PNG blanco (255) donde hay daño,
+  negro (0) donde la foto está sana. Es exactamente la etiqueta que
+  necesitaría una cabeza de segmentación para aprender a reconocer
+  deterioros sin que vos pintes la máscara en inferencia.
+- **Todo queda registrado en `metadata.csv` y `metadata.jsonl`**: split,
+  archivo origen, número de variante, seed de esa variante, rutas relativas
+  de clean/damaged/mask, cobertura de la máscara y qué daños se aplicaron de
+  verdad en esa variante. Con la misma `--seed`, el dataset se regenera
+  idéntico.
+
+Opciones útiles: `--damage scratches` para especializar en un solo daño,
+`--include-discoloration` como atajo para sumar decoloración a los daños por
+defecto, `--no-noise` para apagar el ruido global, `--size` para el tamaño
+cuadrado de trabajo y `--overwrite` para regenerar en una carpeta que ya
+tiene un dataset.
+
 ---
 
 ## 4. Cómo aprende: la loss
@@ -647,6 +701,7 @@ image-restoration-pytorch/
 ├── GUIA.md               Esta guía
 ├── requirements.txt       torch, numpy, Pillow. Nada más
 ├── demo_synthetic.py      Genera ejemplos limpio/dañado/máscara sin PyTorch
+├── make_dataset.py        Dataset train/val/test en disco + máscaras + metadata
 ├── train.py               Entrenamiento: loop, validación, checkpoints
 ├── infer.py               Restaurar una foto con un checkpoint
 ├── src/
@@ -689,6 +744,7 @@ Los tests se corren así:
 
 ```bash
 python tests/test_damage.py
+python tests/test_make_dataset.py
 python tests/test_model.py
 ```
 
@@ -793,6 +849,10 @@ pip install -r requirements.txt
 
 # Ver el daño sintético
 python demo_synthetic.py --out examples --n 4
+
+# Crear dataset en disco con mapas de deterioro
+python make_dataset.py --input data/clean --out data/restoration \
+  --variants-per-image 4 --size 128 --seed 42 --include-discoloration
 
 # Smoke train, sin dataset
 python train.py --epochs 3 --size 64 --batch-size 8 --out runs/smoke
