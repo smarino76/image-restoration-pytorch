@@ -13,8 +13,15 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-import torch
-from torch.utils.data import Dataset
+
+try:  # torch is only needed for RestorationDataset, not for listing/loading
+    import torch
+    from torch.utils.data import Dataset
+except ImportError:  # pragma: no cover - exercised on torch-less machines
+    torch = None
+
+    class Dataset:  # minimal stand-in so this module still imports
+        pass
 
 from .damage import make_damage, synthetic_clean_image
 
@@ -40,6 +47,10 @@ def load_clean(path: Path, size: int) -> np.ndarray:
 class RestorationDataset(Dataset):
     def __init__(self, folder: str | None = None, size: int = 128,
                  length: int | None = None, seed: int = 0):
+        if torch is None:
+            raise ImportError(
+                "RestorationDataset needs PyTorch; list_images/load_clean "
+                "work without it (see make_dataset.py)")
         self.size = size
         self.seed = seed
         self.paths = list_images(folder) if folder else []
