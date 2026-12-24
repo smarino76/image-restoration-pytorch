@@ -77,6 +77,40 @@ python infer.py --checkpoint runs/exp1/best.pt --input photo.jpg --estimate-mask
 
 A guided notebook version is in [`notebooks/demo.ipynb`](notebooks/demo.ipynb).
 
+### Build a dataset on disk (with damage maps)
+
+`make_dataset.py` damages clean images ahead of time and writes exact
+damage masks, split by source image so variants of one photo never leak
+across train/val/test. No PyTorch required:
+
+```bash
+# From your clean photos: 4 damaged variants each, discoloration on
+python make_dataset.py --input data/clean --out data/restoration \
+  --variants-per-image 4 --size 128 --seed 42 \
+  --damage scratches,blobs,rectangles,discoloration
+
+# No photos yet: synthetic demo dataset
+python make_dataset.py --out data/demo --synthetic-images 20
+```
+
+Output structure:
+
+```text
+data/restoration/
+  train/clean/  train/damaged/  train/mask/
+  val/clean/    val/damaged/    val/mask/
+  test/clean/   test/damaged/   test/mask/
+  metadata.csv  metadata.jsonl
+```
+
+Each metadata row records the split, source file, variant, per-variant
+seed, relative clean/damaged/mask paths, mask coverage and the damage
+ops actually applied. Masks are PNGs: white (255) = damaged, black (0) =
+healthy — the same maps a future mask-prediction (segmentation) head
+would train on. Split ratios are configurable with
+`--train-ratio/--val-ratio/--test-ratio`; use `--overwrite` to regenerate
+into a non-empty folder.
+
 Training logs loss, PSNR, **hole PSNR** (PSNR inside the damaged region
 only — the honest number, since healthy pixels are copied) and MAE, saves
 `best.pt` / `last.pt` checkpoints, a `history.json`, and before/after
@@ -114,6 +148,7 @@ src/utils.py     device + example-grid saving (PIL, no torchvision)
 train.py         training CLI (argparse, checkpoints, validation)
 infer.py         restore one image, mask given or estimated
 demo_synthetic.py  generate demo clean/damaged/mask triples
+make_dataset.py    build train/val/test dataset + masks + metadata (no torch)
 tests/           smoke tests (damage logic runs without torch)
 notebooks/       demo notebook for Colab/local
 ```
@@ -122,6 +157,7 @@ notebooks/       demo notebook for Colab/local
 
 ```bash
 python tests/test_damage.py   # NumPy only
+python tests/test_make_dataset.py  # dataset builder, no torch
 python tests/test_model.py    # forward shape, composition, loss/metrics
 # or: python -m pytest tests/
 ```
