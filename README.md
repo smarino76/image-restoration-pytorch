@@ -86,6 +86,22 @@ example grids (`damaged | mask | restored | clean`) every epoch.
 hole, so small masks still produce a meaningful gradient. SSIM is
 implemented in plain PyTorch (`src/losses.py`), no extra dependencies.
 
+## Verified smoke test
+
+The project was smoke-tested in GitHub Codespaces (CPU, synthetic data,
+3 epochs, 64×64, batch size 8). Both test files passed, and validation
+improved every epoch:
+
+| Epoch | Val PSNR | Hole PSNR | MAE |
+|---:|---:|---:|---:|
+| 0 | 17.63 | 16.30 | 0.0897 |
+| 1 | 18.07 | 16.66 | 0.0852 |
+| 2 | 18.24 | 17.01 | 0.0842 |
+
+This only proves the pipeline learns on synthetic damage; it is not a
+claim about real-photo restoration quality. Longer GPU training on real
+photos is the next step.
+
 ## Project structure
 
 ```

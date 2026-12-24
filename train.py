@@ -110,18 +110,20 @@ def main():
               f"PSNR={metrics['psnr']:.2f} holePSNR={metrics['hole_psnr']:.2f} "
               f"MAE={metrics['mae']:.4f} ({row['seconds']}s)")
 
+        is_best = metrics["hole_psnr"] > best
+        if is_best:
+            best = metrics["hole_psnr"]
         ckpt = {"model": model.state_dict(), "opt": opt.state_dict(),
                 "epoch": epoch, "best": best, "args": vars(args)}
         torch.save(ckpt, out / "last.pt")
-        if metrics["hole_psnr"] > best:
-            best = metrics["hole_psnr"]; ckpt["best"] = best
+        if is_best or not (out / "best.pt").exists():
             torch.save(ckpt, out / "best.pt")
         # Visual check: damaged | mask | restored | clean
         batch = next(iter(val_loader))
         with torch.no_grad():
             d = batch["damaged"].to(device); m = batch["mask"].to(device)
             r = compose(d, model(torch.cat([d, m], 1)), m)
-        save_example_grid(out / f"examples_epoch{epoch:03d}.png",
+        save_example_grid(out / f"examples_epoch{epoch + 1:03d}.png",
                           d.cpu(), m.cpu(), r.cpu(), batch["clean"])
         (out / "history.json").write_text(json.dumps(history, indent=2))
     print(f"done. best hole PSNR={best:.2f}  checkpoints in {out}/")
